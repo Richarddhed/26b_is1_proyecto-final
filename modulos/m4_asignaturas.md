@@ -519,3 +519,107 @@ Para conciliar el modelo entre equipos se proponen `idAsignatura` e `idPlan` com
 | **RNF04** | Integridad | El sistema deberá conservar la consistencia de la información académica al modificar asignaturas, seriaciones o el plan de estudios. |
 | **RNF05** | Disponibilidad | La información de las asignaturas deberá estar disponible para consulta durante los periodos en que los usuarios requieran acceder al sistema. |
 | **RNF06** | Mantenibilidad | La estructura del módulo deberá permitir actualizar asignaturas, planes de estudio y temarios sin afectar innecesariamente otros módulos. |
+
+Diccionario de datos: Módulo 4 – Asignaturas/Materias
+1. Catálogos
+
+area_curricular
+
+Campo	Tipo	Llave	Descripción
+id_area	INT	PK	Identificador.
+id_programa	INT	FK (externo)	Programa educativo donde está definida el área.
+nombre	VARCHAR(100)		Ej. Ciencias Sociales y Humanidades.
+
+Restricción: UNIQUE(id_programa, nombre).
+
+nucleo_formacion
+
+Campo	Tipo	Llave	Descripción
+id_nucleo	INT	PK	Identificador.
+id_plan	INT	FK → plan_estudios	Plan que define el núcleo.
+nombre	VARCHAR(50)		Básico, sustantivo o integral.
+
+Restricción: UNIQUE(id_plan, nombre).
+
+espacio_academico
+
+Campo	Tipo	Llave	Descripción
+id_espacio	INT	PK	Identificador.
+nombre	VARCHAR(100)		Nombre del espacio académico.
+2. Entidades principales
+
+asignatura (catálogo)
+
+Campo	Tipo	Llave	Descripción
+id_asignatura	INT	PK	Identificador numérico compartido con otros módulos.
+clave	VARCHAR(20)	UNIQUE	Clave institucional, única en el catálogo.
+nombre	VARCHAR(150)		Nombre oficial (obligatorio).
+estado	ENUM('activa','inactiva')		Al desactivar se conserva el historial.
+
+plan_estudios
+
+Campo	Tipo	Llave	Descripción
+id_plan	INT	PK	Identificador del plan.
+id_programa	INT	FK (externo)	Programa educativo al que pertenece.
+nombre	VARCHAR(100)		Nombre del plan (ej. ICO-F19).
+total_periodos	TINYINT		Número de periodos curriculares; sirve para validar periodo_curricular.
+
+asignatura_plan (carga, clasificación y mapa curricular)
+
+Campo	Tipo	Llave	Descripción
+id_plan	INT	PK, FK → plan_estudios	Plan de estudios.
+id_asignatura	INT	PK, FK → asignatura	Asignatura incorporada al plan.
+horas_teoricas	TINYINT		≥ 0.
+horas_practicas	TINYINT		≥ 0.
+total_horas	SMALLINT		Igual a teóricas + prácticas.
+creditos	TINYINT		Según el plan.
+caracter	ENUM('obligatoria','optativa')		Carácter de la asignatura.
+tipo	ENUM('curso','taller','curso-taller')		Forma académica.
+periodo_curricular	TINYINT		Posición en el plan (ej. 7 = séptimo); debe ser ≤ total_periodos.
+id_area	INT	FK → area_curricular	Área curricular.
+id_nucleo	INT	FK → nucleo_formacion	Núcleo de formación.
+
+Restricciones: CHECK(horas_teoricas >= 0 AND horas_practicas >= 0) y CHECK(total_horas = horas_teoricas + horas_practicas).
+
+seriacion
+
+Campo	Tipo	Llave	Descripción
+id_plan	INT	PK	Plan en el que aplica la relación.
+id_asignatura	INT	PK	Asignatura consecuente (exige el requisito).
+id_antecedente	INT	PK	Asignatura que debe acreditarse primero.
+
+Llaves foráneas compuestas, que garantizan que ambos extremos estén en el mismo plan:
+
+(id_plan, id_asignatura) → asignatura_plan(id_plan, id_asignatura)
+(id_plan, id_antecedente) → asignatura_plan(id_plan, id_asignatura)
+
+Restricción: CHECK(id_asignatura <> id_antecedente). La ausencia de ciclos se valida en la aplicación (UC11).
+
+asignatura_espacio (N:M)
+
+Campo	Tipo	Llave	Descripción
+id_asignatura	INT	PK, FK → asignatura	Materia que puede impartirse.
+id_espacio	INT	PK, FK → espacio_academico	Espacio donde puede impartirse.
+
+temario
+
+Campo	Tipo	Llave	Descripción
+id_temario	INT	PK	Identificador.
+id_asignatura	INT	FK → asignatura	Asignatura asociada.
+tipo_recurso	ENUM('archivo','enlace')		Archivo o enlace institucional.
+url	VARCHAR(500)		Ubicación del temario.
+vigente	BOOLEAN		Indica el temario vigente.
+
+Restricción: índice único parcial sobre id_asignatura donde vigente = true (un solo temario vigente por asignatura).
+
+3. Relaciones
+Origen	Destino	Cardinalidad
+plan_estudios	asignatura_plan	1 : N
+asignatura	asignatura_plan	1 : N
+asignatura_plan	seriacion	1 : N (como consecuente y como antecedente)
+area_curricular	asignatura_plan	1 : N
+nucleo_formacion	asignatura_plan	1 : N
+plan_estudios	nucleo_formacion	1 : N
+asignatura	asignatura_espacio	1 : N
+espacio_academico	asignatura_espacio	1 : N
+asignatura	temario	1 : N
